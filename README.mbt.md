@@ -1,6 +1,7 @@
 # tiye/json5
 
 > This document was generated with AI assistance and then reviewed/edited for this project.
+> Contributions are welcome via PRs, and AI-assisted review may be used during the review process.
 
 A lightweight JSON5 parser/serializer for MoonBit.
 
