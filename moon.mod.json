@@ -1,0 +1,9 @@
+{
+  "name": "tiye/json5",
+  "version": "0.0.1",
+  "readme": "README.mbt.md",
+  "repository": "https://github.com/worktools/json5.mbt",
+  "license": "Apache-2.0",
+  "keywords": ["json", "json5"],
+  "description": "JSON5 parser and stringifier for MoonScript"
+}

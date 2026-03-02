@@ -1,0 +1,37 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "tiye/json5"
+
+import {
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn parse(String) -> Json5Value raise
+
+pub fn parse_json(String) -> Json raise
+
+pub fn stringify(Json5Value) -> String
+
+pub fn stringify_json(Json) -> String raise @json.JsonDecodeError
+
+// Errors
+
+// Types and methods
+pub enum Json5Value {
+  Null
+  True
+  False
+  Number(Double)
+  String(String)
+  Array(Array[Json5Value])
+  Object(Map[String, Json5Value])
+}
+pub impl Eq for Json5Value
+pub impl Show for Json5Value
+pub impl ToJson for Json5Value
+pub impl @json.FromJson for Json5Value
+
+// Type aliases
+
+// Traits
+
