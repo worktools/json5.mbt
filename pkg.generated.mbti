@@ -2,6 +2,7 @@
 package "tiye/json5"
 
 import {
+  "moonbitlang/core/debug",
   "moonbitlang/core/json",
 }
 
@@ -12,7 +13,11 @@ pub fn parse_json(String) -> Json raise
 
 pub fn stringify(Json5Value) -> String
 
-pub fn stringify_json(Json) -> String raise @json.JsonDecodeError
+pub fn stringify_json(Json) -> String
+
+pub fn stringify_json_pretty(Json, indent_size? : Int) -> String
+
+pub fn stringify_pretty(Json5Value, indent_size? : Int) -> String
 
 // Errors
 
@@ -25,8 +30,7 @@ pub enum Json5Value {
   String(String)
   Array(Array[Json5Value])
   Object(Map[String, Json5Value])
-}
-pub impl Eq for Json5Value
+} derive(Eq, @debug.Debug)
 pub impl Show for Json5Value
 pub impl ToJson for Json5Value
 pub impl @json.FromJson for Json5Value

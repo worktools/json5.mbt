@@ -49,7 +49,8 @@ test "readme parse json5 value" {
 test "readme stringify json5 value" {
   let value = @json5.parse("{ok: true}")
   let text = @json5.stringify(value)
-  assert_true(text.contains("\"ok\":true"))
+  // valid identifiers are written unquoted in JSON5
+  assert_true(text.contains("ok:true"))
 }
 ```
 
@@ -69,7 +70,8 @@ test "readme parse json5 to json" {
 ///|
 test "readme stringify json" {
   let text = @json5.stringify_json({ "name": "moonbit", "v": 1 })
-  assert_true(text.contains("\"name\":\"moonbit\""))
+  // valid identifiers are written unquoted in JSON5
+  assert_true(text.contains("name:\"moonbit\""))
 }
 ```
 
