@@ -131,7 +131,7 @@ impl Show for Token with output(self, logger) {
     Colon => logger.write_string(":")
     String(s) => {
       logger.write_char('"')
-      logger.write_string(s)
+      logger.write_string(escape_string(s))
       logger.write_char('"')
     }
     Number(n) => logger.write_string(n.to_string())
@@ -621,6 +621,13 @@ fn is_json5_identifier(s : String) -> Bool {
   if s.is_empty() {
     return false
   }
+  if s == "true" ||
+  s == "false" ||
+  s == "null" ||
+  s == "Infinity" ||
+  s == "NaN" {
+    return false
+  }
   let mut i = 0
   for c in s {
     let ok = if i == 0 {
@@ -765,9 +772,12 @@ fn stringify_pretty_write(
       } else {
         buf.write_string("{\n")
         let child = indent + indent_size
-        let entries = obj.iter().collect()
-        for i, pair in entries {
-          let (k, v) = pair
+        let mut first = true
+        for k, v in obj {
+          if !first {
+            buf.write_char(',')
+          }
+          first = false
           for _ in 0..<child {
             buf.write_char(' ')
           }
@@ -780,9 +790,6 @@ fn stringify_pretty_write(
           }
           buf.write_string(": ")
           stringify_pretty_write(buf, v, child, indent_size)
-          if i < entries.length() - 1 {
-            buf.write_char(',')
-          }
           buf.write_char('\n')
         }
         for _ in 0..<indent {

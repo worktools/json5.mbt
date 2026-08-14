@@ -286,8 +286,8 @@ test "json5 stringify_pretty unquoted and quoted keys" {
 
 ///|
 test "json5 stringify_pretty empty containers" {
-  assert_eq(stringify_pretty(Array([])), "[]\n")
-  assert_eq(stringify_pretty(Object(Map::new())), "{}\n")
+  assert_true(stringify_pretty(Array([])) == "[]\n")
+  assert_true(stringify_pretty(Object(Map::new())) == "{}\n")
 }
 
 ///|
