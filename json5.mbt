@@ -31,7 +31,13 @@ pub enum Json5Value {
   String(String)
   Array(Array[Json5Value])
   Object(Map[String, Json5Value])
-} derive(Eq, Show)
+} derive(Eq, Debug)
+
+///|
+/// Renders `Json5Value` as compact JSON5 text for display.
+pub impl Show for Json5Value with output(self, logger) {
+  logger.write_string(stringify(self))
+}
 
 ///|
 /// Converts `Json5Value` to core `Json`.
@@ -112,7 +118,29 @@ priv enum Token {
   False
   Null
   EOF
-} derive(Eq, Show)
+} derive(Eq)
+
+///|
+impl Show for Token with output(self, logger) {
+  match self {
+    LBrace => logger.write_string("{")
+    RBrace => logger.write_string("}")
+    LBracket => logger.write_string("[")
+    RBracket => logger.write_string("]")
+    Comma => logger.write_string(",")
+    Colon => logger.write_string(":")
+    String(s) => {
+      logger.write_char('"')
+      logger.write_string(escape_string(s))
+      logger.write_char('"')
+    }
+    Number(n) => logger.write_string(n.to_string())
+    True => logger.write_string("true")
+    False => logger.write_string("false")
+    Null => logger.write_string("null")
+    EOF => logger.write_string("<EOF>")
+  }
+}
 
 ///|
 /// Internal lexer state for JSON5 tokenization.
@@ -158,7 +186,7 @@ fn Lexer::next(self : Lexer) -> Unit {
 /// - Line comments: `// ...`
 /// - Block comments: `/* ... */`
 fn Lexer::skip_whitespace(self : Lexer) -> Unit {
-  while not(self.is_eof()) {
+  while !self.is_eof() {
     let c = self.peek()
     if c == ' ' || c == '\t' || c == '\n' || c == '\r' {
       self.next()
@@ -172,7 +200,7 @@ fn Lexer::skip_whitespace(self : Lexer) -> Unit {
       let next = self.peek()
       if next == '/' {
         self.next()
-        while not(self.is_eof()) {
+        while !self.is_eof() {
           let p = self.peek()
           if p == '\n' || p == '\r' {
             break
@@ -183,11 +211,11 @@ fn Lexer::skip_whitespace(self : Lexer) -> Unit {
       }
       if next == '*' {
         self.next()
-        while not(self.is_eof()) {
+        while !self.is_eof() {
           let p = self.peek()
           if p == '*' {
             self.next()
-            if not(self.is_eof()) && self.peek() == '/' {
+            if !self.is_eof() && self.peek() == '/' {
               self.next()
               break
             }
@@ -304,7 +332,7 @@ fn Lexer::read_string(self : Lexer) -> Token raise Error {
   let quote = self.peek()
   self.next()
   let mut s = ""
-  while not(self.is_eof()) {
+  while !self.is_eof() {
     let c = self.peek()
     if c == quote {
       self.next()
@@ -352,7 +380,7 @@ fn Lexer::read_string(self : Lexer) -> Token raise Error {
 /// - `Infinity`, `-Infinity`, `NaN`
 fn Lexer::read_number(self : Lexer) -> Token raise Error {
   let start = self.pos
-  while not(self.is_eof()) {
+  while !self.is_eof() {
     let c = self.peek()
     if is_digit(c) ||
       c == '.' ||
@@ -369,7 +397,7 @@ fn Lexer::read_number(self : Lexer) -> Token raise Error {
       break
     }
   }
-  let s = self.input[start:self.pos].to_string()
+  let s = self.input[start:self.pos].to_owned()
   if s == "Infinity" || s == "+Infinity" {
     return Number(1.0 / 0.0)
   }
@@ -382,7 +410,7 @@ fn Lexer::read_number(self : Lexer) -> Token raise Error {
   if s.has_prefix("0x") || s.has_prefix("0X") {
     return Number(parse_hex_number(s))
   }
-  Number(@strconv.parse_double(s))
+  Number(@string.parse_double(s))
 }
 
 ///|
@@ -391,12 +419,12 @@ fn Lexer::read_number(self : Lexer) -> Token raise Error {
 /// Reserved words are converted to dedicated tokens (`true`, `false`, `null`,
 /// `Infinity`, `NaN`). Other identifiers are emitted as string tokens, which
 /// are used by the parser for unquoted object keys.
-fn Lexer::read_identifier(self : Lexer) -> Token raise Error {
+fn Lexer::read_identifier(self : Lexer) -> Token {
   let start = self.pos
-  while not(self.is_eof()) && is_identifier_continue(self.peek()) {
+  while !self.is_eof() && is_identifier_continue(self.peek()) {
     self.next()
   }
-  let s = self.input[start:self.pos].to_string()
+  let s = self.input[start:self.pos].to_owned()
   match s {
     "true" => True
     "false" => False
@@ -585,9 +613,45 @@ fn escape_string(s : String) -> String {
 }
 
 ///|
-/// Serializes `Json5Value` to text.
+/// Returns true if the string is a valid JSON5 unquoted identifier key.
 ///
-/// Output is compact (no pretty indentation).
+/// A valid identifier starts with a letter, `$`, or `_`, followed by
+/// letters, digits, `$`, or `_`.
+fn is_json5_identifier(s : String) -> Bool {
+  if s.is_empty() {
+    return false
+  }
+  if s == "true" ||
+  s == "false" ||
+  s == "null" ||
+  s == "Infinity" ||
+  s == "NaN" {
+    return false
+  }
+  let mut i = 0
+  for c in s {
+    let ok = if i == 0 {
+      c == '_' || c == '$' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+    } else {
+      c == '_' ||
+      c == '$' ||
+      (c >= 'a' && c <= 'z') ||
+      (c >= 'A' && c <= 'Z') ||
+      (c >= '0' && c <= '9')
+    }
+    if !ok {
+      return false
+    }
+    i = i + 1
+  }
+  true
+}
+
+///|
+/// Serializes `Json5Value` to compact text.
+///
+/// Object keys that are valid JSON5 identifiers are written unquoted;
+/// all other keys are quoted.
 ///
 /// Number behavior:
 /// - finite numbers: normal decimal formatting
@@ -601,7 +665,7 @@ fn escape_string(s : String) -> String {
 /// test {
 ///   let value = @json5.parse("{foo: 'bar'}")
 ///   let text = @json5.stringify(value)
-///   assert_true(text.contains("\"foo\":\"bar\""))
+///   assert_true(text.contains("foo:\"bar\""))
 /// }
 /// ```
 pub fn stringify(val : Json5Value) -> String {
@@ -635,10 +699,15 @@ pub fn stringify(val : Json5Value) -> String {
       let mut s = "{"
       let mut first = true
       for k, v in obj {
-        if not(first) {
+        if !first {
           s = s + ","
         }
-        s = s + "\"" + k + "\":" + stringify(v)
+        let key = if is_json5_identifier(k) {
+          k
+        } else {
+          "\"" + escape_string(k) + "\""
+        }
+        s = s + key + ":" + stringify(v)
         first = false
       }
       s = s + "}"
@@ -648,15 +717,146 @@ pub fn stringify(val : Json5Value) -> String {
 }
 
 ///|
-/// Serializes core `Json` using this package's JSON5 serializer pipeline.
+/// Writes a `Json5Value` to a `StringBuilder` with pretty indentation.
 ///
-/// This helper first converts `Json` to `Json5Value` via `@json.from_json`,
-/// then calls `stringify`.
+/// Object keys that are valid JSON5 identifiers are written unquoted.
+fn stringify_pretty_write(
+  buf : StringBuilder,
+  val : Json5Value,
+  indent : Int,
+  indent_size : Int,
+) -> Unit {
+  match val {
+    Null => buf.write_string("null")
+    True => buf.write_string("true")
+    False => buf.write_string("false")
+    Number(n) =>
+      if n.is_nan() {
+        buf.write_string("NaN")
+      } else if n == 1.0 / 0.0 {
+        buf.write_string("Infinity")
+      } else if n == -1.0 / 0.0 {
+        buf.write_string("-Infinity")
+      } else {
+        buf.write_string(n.to_string())
+      }
+    String(s) => {
+      buf.write_char('"')
+      buf.write_string(escape_string(s))
+      buf.write_char('"')
+    }
+    Array(arr) =>
+      if arr.is_empty() {
+        buf.write_string("[]")
+      } else {
+        buf.write_string("[\n")
+        let child = indent + indent_size
+        for i, item in arr {
+          for _ in 0..<child {
+            buf.write_char(' ')
+          }
+          stringify_pretty_write(buf, item, child, indent_size)
+          if i < arr.length() - 1 {
+            buf.write_char(',')
+          }
+          buf.write_char('\n')
+        }
+        for _ in 0..<indent {
+          buf.write_char(' ')
+        }
+        buf.write_char(']')
+      }
+    Object(obj) =>
+      if obj.is_empty() {
+        buf.write_string("{}")
+      } else {
+        buf.write_string("{\n")
+        let child = indent + indent_size
+        let mut first = true
+        for k, v in obj {
+          if !first {
+            buf.write_char(',')
+          }
+          first = false
+          for _ in 0..<child {
+            buf.write_char(' ')
+          }
+          if is_json5_identifier(k) {
+            buf.write_string(k)
+          } else {
+            buf.write_char('"')
+            buf.write_string(escape_string(k))
+            buf.write_char('"')
+          }
+          buf.write_string(": ")
+          stringify_pretty_write(buf, v, child, indent_size)
+          buf.write_char('\n')
+        }
+        for _ in 0..<indent {
+          buf.write_char(' ')
+        }
+        buf.write_char('}')
+      }
+  }
+}
+
+///|
+/// Serializes `Json5Value` to a pretty-printed JSON5 string.
 ///
-/// Raises `@json.JsonDecodeError` if the input `Json` cannot be converted to
-/// `Json5Value` (for example because of an incompatible shape in custom
-/// conversion scenarios).
-pub fn stringify_json(json : Json) -> String raise @json.JsonDecodeError {
-  let val : Json5Value = @json.from_json(json)
-  stringify(val)
+/// Object keys that are valid JSON5 identifiers are written unquoted.
+/// The `indent_size` labeled argument controls indentation spaces per level
+/// and defaults to `2`.
+///
+/// Example:
+///
+/// ```mbt check
+/// test {
+///   let value = @json5.parse("{foo: [1, true]}")
+///   let text = @json5.stringify_pretty(value)
+///   assert_true(text.contains("foo: [\n"))
+/// }
+/// ```
+pub fn stringify_pretty(val : Json5Value, indent_size? : Int = 2) -> String {
+  let buf = StringBuilder::new()
+  stringify_pretty_write(buf, val, 0, indent_size)
+  buf.write_char('\n')
+  buf.to_string()
+}
+
+///|
+/// Directly converts core `Json` to `Json5Value` without going through the
+/// `@json.FromJson` trait (which carries an unused error type in its signature).
+fn json_to_json5(json : Json) -> Json5Value {
+  match json {
+    Null => Null
+    True => True
+    False => False
+    Number(n, ..) => Number(n)
+    String(s) => String(s)
+    Array(arr) => Array(arr.map(json_to_json5))
+    Object(obj) => {
+      let out = Map::new()
+      for k, v in obj {
+        out.set(k, json_to_json5(v))
+      }
+      Object(out)
+    }
+  }
+}
+
+///|
+/// Serializes core `Json` to a pretty-printed JSON5 string.
+///
+/// Convenience wrapper around `stringify_pretty` that converts `Json` first.
+/// The `indent_size` labeled argument defaults to `2`.
+pub fn stringify_json_pretty(json : Json, indent_size? : Int = 2) -> String {
+  stringify_pretty(json_to_json5(json), indent_size~)
+}
+
+///|
+/// Serializes core `Json` to compact JSON5 text.
+///
+/// Object keys that are valid JSON5 identifiers are written unquoted.
+pub fn stringify_json(json : Json) -> String {
+  stringify(json_to_json5(json))
 }
